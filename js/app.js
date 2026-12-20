@@ -659,6 +659,15 @@ async function start() {
     if (store.settings.auto) queueUnanalysed(8);
   }
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && store.settings.username) refreshGames({ silent: true }); });
-  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
+  if ('serviceWorker' in navigator && location.protocol === 'https:') {
+    // Cuando se instala una versión nueva de la app, recarga una vez para usarla.
+    const hadController = !!navigator.serviceWorker.controller;
+    let reloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController || reloaded || sync.current) return;
+      reloaded = true; location.reload();
+    });
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => { });
+  }
 }
 start();

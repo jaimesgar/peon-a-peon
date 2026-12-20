@@ -1,5 +1,5 @@
 // Service worker: guarda la app (y el motor) para que abra rápido y funcione sin conexión.
-const VERSION = 'pap-v2';
+const VERSION = 'pap-v3';
 const SHELL = [
   './', 'index.html', 'css/app.css', 'manifest.webmanifest',
   'js/app.js', 'js/analysis.js', 'js/board.js', 'js/chesscom.js', 'js/engine.js', 'js/missions.js', 'js/store.js',
@@ -7,7 +7,7 @@ const SHELL = [
   'engine/stockfish-18-lite-single.js', 'engine/stockfish-18-lite-single.wasm',
   ...['w', 'b'].flatMap(c => ['K', 'Q', 'R', 'B', 'N', 'P'].map(p => `pieces/${c}${p}.svg`))
 ];
-self.addEventListener('install', e => { e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
+self.addEventListener('install', e => { e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
@@ -22,7 +22,8 @@ self.addEventListener('fetch', e => {
   }
   // Archivos de la app: red primero (para recibir actualizaciones), caché si no hay conexión.
   e.respondWith(
-    fetch(e.request).then(r => { if (r.ok) { const cp = r.clone(); caches.open(VERSION).then(c => c.put(e.request, cp)); } return r; })
+    // no-cache: siempre pregunta al servidor si hay versión nueva (evita la caché HTTP de 10 min de GitHub Pages)
+    fetch(e.request, { cache: 'no-cache' }).then(r => { if (r.ok) { const cp = r.clone(); caches.open(VERSION).then(c => c.put(e.request, cp)); } return r; })
       .catch(() => caches.match(e.request, { ignoreSearch: true }))
   );
 });
