@@ -1,5 +1,5 @@
 // Service worker: guarda la app (y el motor) para que abra rápido y funcione sin conexión.
-const VERSION = 'pap-v1';
+const VERSION = 'pap-v2';
 const SHELL = [
   './', 'index.html', 'css/app.css', 'manifest.webmanifest',
   'js/app.js', 'js/analysis.js', 'js/board.js', 'js/chesscom.js', 'js/engine.js', 'js/missions.js', 'js/store.js',

@@ -357,7 +357,13 @@ function viewGame(id) {
       $('#practice')?.addEventListener('click', () => { location.hash = `#/practica/${encodeURIComponent(id)}/${ply - 1}`; });
     }
     movesEl.querySelectorAll('button').forEach(b => b.classList.toggle('on', +b.dataset.p === ply));
-    movesEl.querySelector('button.on')?.scrollIntoView({ block: 'nearest' });
+    // Desplaza solo la lista de jugadas, nunca la página
+    const on = movesEl.querySelector('button.on');
+    if (on) {
+      const r = on.getBoundingClientRect(), box = movesEl.getBoundingClientRect();
+      if (r.top < box.top) movesEl.scrollTop -= box.top - r.top;
+      else if (r.bottom > box.bottom) movesEl.scrollTop += r.bottom - box.bottom;
+    }
     drawGraph();
   }
   function go(n) { ply = Math.max(0, Math.min(fens.length - 1, n)); draw(); }
