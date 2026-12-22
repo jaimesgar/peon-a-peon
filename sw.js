@@ -1,8 +1,8 @@
 // Service worker: guarda la app (y el motor) para que abra rápido y funcione sin conexión.
-const VERSION = 'pap-v3';
+const VERSION = 'pap-v4';
 const SHELL = [
   './', 'index.html', 'css/app.css', 'manifest.webmanifest',
-  'js/app.js', 'js/analysis.js', 'js/board.js', 'js/chesscom.js', 'js/engine.js', 'js/missions.js', 'js/store.js',
+  'js/app.js', 'js/analysis.js', 'js/board.js', 'js/chesscom.js', 'js/engine.js', 'js/missions.js', 'js/store.js', 'js/study.js', 'data/puzzles.json',
   'lib/chess.js', 'data/lessons.json', 'icons/icon.svg', 'icons/icon-192.png',
   'engine/stockfish-18-lite-single.js', 'engine/stockfish-18-lite-single.wasm',
   ...['w', 'b'].flatMap(c => ['K', 'Q', 'R', 'B', 'N', 'P'].map(p => `pieces/${c}${p}.svg`))

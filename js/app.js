@@ -5,6 +5,7 @@ import { analyseGame, positions, unpackEvals, CLS, whiteWin, winPct } from './an
 import { createBoard } from './board.js';
 import { getEngine } from './engine.js';
 import { missions, missionStatus } from './missions.js';
+import { LEVELS, THEME_NAME, currentLevel, dailyTasks, streak, puzzleRating, pickPuzzle, runPuzzle, runDrill, runLine, bumpDaily, loadPuzzles } from './study.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const view = $('#view');
@@ -15,7 +16,7 @@ const ICON = {
   next: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>',
   last: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 18 6-6-6-6M17 6v12"/></svg>'
 };
-const LESSON_ICON = { colgadas: 'wN', valor: 'wQ', apertura: 'wP', rey: 'wK', horquilla: 'wN', clavada: 'wB', mates: 'wR', finales: 'wP', reloj: 'wK' };
+const LESSON_ICON = { colgadas: 'wN', valor: 'wQ', apertura: 'wP', rey: 'wK', horquilla: 'wN', clavada: 'wB', mates: 'wR', finales: 'wP', reloj: 'wK', enfilada: 'wB', descubierto: 'wR', f7: 'wQ', 'mate-dama': 'wQ', defensor: 'wN', desviacion: 'wQ', atrapada: 'wB', oposicion: 'wK', 'mate-torre': 'wR', repertorio: 'wP', calculo: 'wN', columnas: 'wR', plan: 'wB', 'finales-torre': 'wR', pasado: 'wP' };
 let LESSONS = [];
 const PLURAL = { best: 'Mejores jugadas', inaccuracy: 'Imprecisiones', mistake: 'Errores', blunder: 'Errores graves' };
 let statsCache = null;
@@ -78,24 +79,23 @@ async function runQueue() {
     if (!g || store.reports[id]) continue;
     sync.current = id; sync.pct = 0; renderSync(); emit('progress', id);
     try {
-      const before = missionStatus(store);
       const rep = await analyseGame(g, engine, { strength: store.settings.strength, onProgress: p => { sync.pct = p; renderSync(); emit('progress', id); } });
       store.reports[id] = rep; store.saveReports();
-      checkNewMissions(before);
+      checkNewMissions();
     } catch (e) { console.error(e); toast('Error al analizar una partida'); }
     sync.current = null; renderSync(); emit('done', id);
   }
   running = false; rerender(['', 'partidas', 'misiones']);
 }
-function checkNewMissions(before) {
-  const after = missionStatus(store);
-  after.forEach((s, i) => {
-    if (s.state === 'done' && before[i].state !== 'done') {
-      store.progress.missions[s.m.id] = { ...(store.progress.missions[s.m.id] || {}), done: Date.now() };
+// Da la recompensa de las misiones que se acaban de cumplir (las que aún no constaban como hechas).
+function checkNewMissions() {
+  for (const st of missionStatus(store)) {
+    if (st.state === 'done' && !store.progress.missions[st.m.id]?.done) {
+      store.progress.missions[st.m.id] = { ...(store.progress.missions[st.m.id] || {}), done: Date.now() };
       store.addXp(100);
-      toast(`¡Misión cumplida: ${s.m.title}! +100 XP`, 5000);
+      toast(`¡Misión cumplida: ${st.m.title}! +100 XP`, 5000);
     }
-  });
+  }
 }
 const listeners = new Set();
 const emit = (type, id) => listeners.forEach(f => f(type, id));
@@ -103,14 +103,14 @@ const emit = (type, id) => listeners.forEach(f => f(type, id));
 // ---------- Router ----------
 const routes = {
   '': viewHome, partidas: viewGames, partida: viewGame, lecciones: viewLessons, leccion: viewLesson,
-  misiones: viewMissions, practica: viewPractice, ajustes: viewSettings
+  misiones: viewMissions, practica: viewPractice, ajustes: viewSettings, tactica: viewTactics, finales: viewEndgames
 };
 let currentTab = '', currentName = '';
 function route() {
   cleanup?.(); cleanup = null; listeners.clear();
   const [name = '', ...args] = location.hash.replace(/^#\/?/, '').split('/');
   const fn = routes[name] || viewHome; currentName = routes[name] ? name : '';
-  currentTab = { '': 'inicio', partida: 'partidas', leccion: 'lecciones', practica: 'lecciones' }[name] ?? name;
+  currentTab = { '': 'inicio', partida: 'partidas', leccion: 'lecciones', practica: 'lecciones', tactica: 'lecciones', finales: 'lecciones' }[name] ?? name;
   document.querySelectorAll('nav.tabs a').forEach(a => a.classList.toggle('on', a.dataset.tab === currentTab));
   view.classList.remove('wide');
   fn(...args.map(decodeURIComponent));
@@ -128,14 +128,15 @@ function viewHome() {
   const ms = missionStatus(store);
   const active = ms.filter(x => x.state === 'active');
   const nextLesson = LESSONS.find(l => !store.progress.lessons[l.id]?.done);
-  const reps = games.filter(g => store.reports[g.id]).slice(0, 20).map(g => store.reports[g.id].stats);
   const pending = practiceItems().length;
+  const reps = games.filter(g => store.reports[g.id]).slice(0, 20).map(g => store.reports[g.id].stats);
   view.innerHTML = `
   <section class="hero">
     <h1>Hola, ${esc(s.username)}</h1>
     <div class="lv">Nivel ${lv.lv} <span class="xp"><i style="width:${Math.round(lv.into / lv.need * 100)}%"></i></span> <span class="small">${lv.into}/${lv.need} XP</span></div>
-    <div class="ratings" id="ratings">${ratingsHtml()}</div>
+    <div class="ratings"><span id="ratings" style="display:contents">${ratingsHtml()}</span><div><b>${puzzleRating()}</b>Problemas</div><div><b>${streak()}</b>Días de racha</div></div>
   </section>
+  ${dailyCard(pending)}
   ${sync.error ? `<div class="err">No he podido conectar con chess.com: ${esc(sync.error)} <br><a href="#/partidas">Puedes importar una partida pegando su PGN.</a></div>` : ''}
   ${last ? lastGameCard(last) : `<div class="card empty"><img src="pieces/wP.svg" alt=""><p>Todavía no tengo partidas tuyas.</p><button class="btn" id="sync-now">Buscar mis partidas</button></div>`}
   ${active.length ? `<div class="card"><h2>Misiones activas <a class="more" href="#/misiones">Ver todas</a></h2><div class="list">${active.slice(0, 3).map(missionHtml).join('')}</div></div>` : ''}
@@ -389,19 +390,74 @@ function lessonItem(l) {
   return `<a class="item" href="#/leccion/${l.id}"><span class="ic"><img src="pieces/${LESSON_ICON[l.id] || 'wP'}.svg" alt=""></span>
     <div><h3>${esc(l.title)}</h3><p>${esc(l.summary)}</p></div>${p?.done ? '<span class="check">Hecha ✓</span>' : '<span class="check" style="color:var(--accent)">›</span>'}</a>`;
 }
+function dailyCard(pending) {
+  const tasks = dailyTasks(pending > 0);
+  const done = tasks.filter(t => t.n >= t.target).length;
+  return `<div class="card"><h2>Entrenamiento de hoy <span class="more" style="color:var(--mute)">${done}/${tasks.length}</span></h2>
+  <div class="list">${tasks.map(t => `<a class="task ${t.n >= t.target ? 'done' : ''}" href="${t.href}"><span class="tick">${t.n >= t.target ? '✓' : ''}</span><span class="grow">${esc(t.label)}</span><span class="small muted">${t.target > 1 ? `${t.n}/${t.target}` : ''}</span></a>`).join('')}</div>
+  <p class="small muted" style="margin:10px 0 0">Completa al menos dos de las tres primeras cada día para mantener la racha.</p></div>`;
+}
 function viewLessons() {
-  const done = LESSONS.filter(l => store.progress.lessons[l.id]?.done).length;
+  const lv = currentLevel(LESSONS);
   const pending = practiceItems().length;
-  view.innerHTML = `<h1>Lecciones</h1><p class="muted">${done} de ${LESSONS.length} completadas. Cada lección activa misiones para practicarla en tus partidas.</p>
-  <div class="progress" style="margin-bottom:16px"><i style="width:${done / LESSONS.length * 100}%"></i></div>
-  <a class="item" href="#/practica" style="margin-bottom:16px;background:var(--wood);color:#fff"><span class="ic"><img src="pieces/bK.svg" alt=""></span><div><h3>Practica tus errores</h3><p style="color:#fff;opacity:.9">${pending ? pending + ' posiciones de tus propias partidas' : 'Analiza partidas para generar ejercicios'}</p></div><span class="check" style="color:#fff">›</span></a>
-  <div class="list">${LESSONS.map(lessonItem).join('')}</div>`;
+  const drills = LESSONS.flatMap(l => l.exercises.filter(e => e.type === 'drill')).length;
+  view.innerHTML = `<h1>Estudiar</h1>
+  <section class="hero" style="margin-top:8px">
+    <div class="small" style="opacity:.9">Tu nivel de estudio</div>
+    <h2 style="color:#fff;font-size:28px;margin:2px 0 6px">Nivel ${lv.n}: ${esc(lv.name)}</h2>
+    <p style="margin:0 0 10px">${esc(lv.about)} Para jugadores de ${lv.range}.</p>
+    <div class="ratings"><div><b>${lv.done}/${lv.total}</b>Lecciones</div><div><b>${puzzleRating()}</b>Problemas (meta ${lv.target})</div></div>
+  </section>
+  ${dailyCard(pending)}
+  <div class="grid2">
+    <a class="item" href="#/tactica"><span class="ic"><img src="pieces/wN.svg" alt=""></span><div><h3>Problemas tácticos</h3><p>${puzzleRating()} de rating · se adaptan a ti</p></div><span class="check" style="color:var(--accent)">›</span></a>
+    <a class="item" href="#/practica"><span class="ic"><img src="pieces/bK.svg" alt=""></span><div><h3>Tus errores</h3><p>${pending ? pending + ' posiciones de tus partidas' : 'Analiza partidas para generarlos'}</p></div><span class="check" style="color:var(--accent)">›</span></a>
+    <a class="item" href="#/finales"><span class="ic"><img src="pieces/wR.svg" alt=""></span><div><h3>Finales contra Stockfish</h3><p>${drills} prácticas de mates y coronación</p></div><span class="check" style="color:var(--accent)">›</span></a>
+  </div>
+  ${LEVELS.map(L => {
+    const ls = LESSONS.filter(l => l.level === L.n);
+    const d = ls.filter(l => store.progress.lessons[l.id]?.done).length;
+    return `<h2 style="margin-top:26px">Nivel ${L.n}: ${esc(L.name)} <span class="small muted" style="font-weight:400">${L.range} · ${d}/${ls.length}</span></h2>
+      <p class="small muted" style="margin-top:0">${esc(L.about)}</p><div class="list">${ls.map(lessonItem).join('')}</div>`;
+  }).join('')}`;
+}
+function viewTactics(theme) {
+  const themes = theme ? [theme] : null;
+  view.innerHTML = `<a href="#/lecciones" class="small muted">‹ Estudiar</a>
+  <div class="row" style="margin:8px 0"><h1 class="grow" style="margin:0">Problemas</h1><div class="acc"><span id="prt">${puzzleRating()}</span><small>tu rating</small></div></div>
+  <div class="chips scroll">${['', ...Object.keys(THEME_NAME)].map(t => `<a class="chip ${t === (theme || '') ? 'on' : ''}" href="#/tactica${t ? '/' + t : ''}">${t ? esc(THEME_NAME[t]) : 'Todos'}</a>`).join('')}</div>
+  <div class="card" id="pz"><p class="muted">Cargando problemas…</p></div>
+  <p class="small muted">Problemas de la base de datos pública de Lichess (dominio público), elegidos según tu rating.</p>`;
+  const host = $('#pz');
+  const next = async () => {
+    let pz; try { pz = await pickPuzzle(themes); } catch { host.innerHTML = '<p class="err">No he podido cargar los problemas. Revisa la conexión.</p>'; return; }
+    host.innerHTML = `<div class="ex-head"><span class="small muted">Problema ${pz.rating} · ${esc(pz.themes.filter(t => THEME_NAME[t]).map(t => THEME_NAME[t]).slice(0, 2).join(', ') || 'Táctica')}</span></div><div id="pzi"></div><div id="pzn"></div>`;
+    runPuzzle($('#pzi'), pz, ({ win, delta }) => {
+      $('#prt').textContent = puzzleRating(); checkNewMissions();
+      $('#pzn').innerHTML = `<p class="small ${win ? '' : 'muted'}">${delta >= 0 ? '+' : ''}${delta} puntos · <a href="https://lichess.org/training/${encodeURIComponent(pz.id)}" target="_blank" rel="noopener">ver en Lichess</a></p><button class="btn" id="pznext">Siguiente problema</button>`;
+      $('#pznext').onclick = next;
+    });
+  };
+  next();
+}
+function viewEndgames() {
+  const list = LESSONS.flatMap(l => l.exercises.filter(e => e.type === 'drill').map(e => ({ l, e })));
+  view.innerHTML = `<a href="#/lecciones" class="small muted">‹ Estudiar</a><h1 style="margin-top:8px">Finales contra Stockfish</h1>
+  <p class="muted">Juega la posición contra el motor hasta conseguir el objetivo. Repítelos hasta que te salgan sin pensar.</p>
+  <div class="list" id="dl">${list.map(({ l, e }, i) => `<button class="item" data-i="${i}" style="border:0;text-align:left;cursor:pointer;width:100%"><span class="ic"><img src="pieces/${e.goal === 'promote' ? 'wP' : e.fen.includes('Q') ? 'wQ' : 'wR'}.svg" alt=""></span><div><h3>${esc(l.title.replace('Practica: ', ''))}</h3><p>${esc(e.prompt)}</p></div><span class="check" style="color:var(--accent)">›</span></button>`).join('')}</div>
+  <div class="card ex" id="dx" hidden></div>`;
+  $('#dl').addEventListener('click', ev => {
+    const b = ev.target.closest('[data-i]'); if (!b) return;
+    const { e } = list[+b.dataset.i]; const host = $('#dx'); host.hidden = false;
+    runDrill(host, e, () => { store.addXp(20); toast('+20 XP'); host.hidden = true; checkNewMissions(); });
+    host.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
 }
 function viewLesson(id) {
   const L = LESSONS.find(l => l.id === id);
   if (!L) { view.innerHTML = '<p>No encuentro esa lección.</p>'; return; }
   const prog = store.progress.lessons[id] ||= { ex: [] };
-  view.innerHTML = `<a href="#/lecciones" class="small muted">‹ Lecciones</a><h1 style="margin-top:8px">${esc(L.title)}</h1>
+  view.innerHTML = `<a href="#/lecciones" class="small muted">‹ Estudiar</a><h1 style="margin-top:8px">${esc(L.title)}</h1>
   <div class="lesson-body">${L.body}</div>
   <div class="card ex" id="ex"></div>
   <div id="ms"></div>`;
@@ -431,6 +487,7 @@ function viewLesson(id) {
     host.innerHTML = `<div class="ex-head"><h2 style="margin:0">Ejercicio</h2><span class="step">${k + 1} de ${L.exercises.length}</span></div><div id="exbody"></div>`;
     runExercise($('#exbody'), ex, () => {
       if (!prog.ex.includes(k)) { prog.ex.push(k); store.addXp(10); }
+      bumpDaily('ex'); checkNewMissions();
       store.saveProgress(); k++; show();
     });
   };
@@ -439,6 +496,25 @@ function viewLesson(id) {
 
 // Ejercicio de lección: puzzle, buena jugada o pregunta.
 function runExercise(host, ex, onDone) {
+  if (ex.type === 'drill') return runDrill(host, ex, onDone);
+  if (ex.type === 'line') return runLine(host, ex, onDone);
+  if (ex.type === 'bank') {
+    let i = 0, wins = 0;
+    const one = async () => {
+      if (i >= ex.count) {
+        host.innerHTML = `<p class="prompt">Has resuelto ${wins} de ${ex.count} a la primera.</p><p class="small muted">Puedes seguir practicando este tema en Problemas.</p><button class="btn" id="cont">Continuar</button>`;
+        $('#cont', host).onclick = onDone; return;
+      }
+      let pz; try { pz = await pickPuzzle(ex.themes); } catch { host.innerHTML = '<p class="err">No he podido cargar los problemas.</p><button class="btn" id="cont">Saltar</button>'; $('#cont', host).onclick = onDone; return; }
+      host.innerHTML = `<p class="small muted">${esc(ex.prompt)} Problema ${i + 1} de ${ex.count} (rating ${pz.rating}).</p><div id="bk"></div><div id="bkn"></div>`;
+      runPuzzle($('#bk', host), pz, ({ win, delta }) => {
+        if (win) wins++; i++; checkNewMissions();
+        $('#bkn', host).innerHTML = `<p class="small muted">${delta >= 0 ? '+' : ''}${delta} puntos de rating</p><button class="btn" id="bknext">${i >= ex.count ? 'Terminar' : 'Siguiente'}</button>`;
+        $('#bknext', host).onclick = one;
+      });
+    };
+    one(); return;
+  }
   if (ex.type === 'quiz') {
     host.innerHTML = `<p class="prompt">${esc(ex.q)}</p><div class="quiz">${ex.options.map((o, i) => `<button data-i="${i}">${esc(o)}</button>`).join('')}</div><div class="fb" id="fb"></div>`;
     host.querySelector('.quiz').addEventListener('click', e => {
@@ -562,7 +638,7 @@ function viewPractice(gid, plyStr) {
       board.set(t.fen(), { last: mv, marks: { [mv.to]: 'ok' } });
       fb.className = 'fb ok';
       fb.innerHTML = `${uci.slice(0, 4) === best.slice(0, 4) ? '¡Exacto! Esa es la mejor.' : '¡Bien! Esa también funciona.'} ${r.moves[i].text ? `<br><span style="font-weight:400">${esc(r.moves[i].text)}</span>` : ''}<br><button class="btn" style="margin-top:10px" id="cont">Siguiente</button>`;
-      if (!store.progress.mistakesSolved[item.key]) { store.progress.mistakesSolved[item.key] = Date.now(); store.addXp(10); }
+      if (!store.progress.mistakesSolved[item.key]) { store.progress.mistakesSolved[item.key] = Date.now(); store.addXp(10); bumpDaily('errors'); }
       $('#cont').onclick = next;
     } else {
       fails++;

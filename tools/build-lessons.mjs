@@ -24,6 +24,29 @@ for (const L of lessons) {
   for (const [i, ex] of L.exercises.entries()) {
     const tag = `${L.id}#${i + 1}`;
     if (ex.type === 'quiz') { exs.push(ex); continue; }
+    if (ex.type === 'line') {
+      // Cada jugada propia de la línea debe ser buena (a menos de 60 cp de la mejor)
+      const c = new Chess();
+      for (const [k, m] of ex.moves.entries()) {
+        const mine = (k % 2 === 0) === (ex.side === 'w');
+        if (mine) {
+          const res = await analyse(c.fen(), 16, 8);
+          const r = res.find(x => x.move === m);
+          if (!r || r.score < res[0].score - 60) { console.log(`!! ${tag} jugada ${k + 1} ${m} floja (${r?.raw ?? 'fuera del top'}; mejor ${res[0].move} ${res[0].raw})`); errors++; }
+        }
+        play(c, m);
+      }
+      console.log(tag, 'línea OK', ex.moves.length, 'jugadas');
+      exs.push(ex); continue;
+    }
+    if (ex.type === 'drill') {
+      const res = await analyse(ex.fen, 24, 1);
+      const r = res[0];
+      const ok = ex.goal === 'mate' ? (r.score > 90000 ? (100000 - r.score) <= ex.maxMoves : r.score > 5000) : r.score > 500;
+      console.log(tag, 'práctica', ex.goal, r.raw, ok ? 'OK' : '');
+      if (!ok) { console.log(`!! ${tag} la práctica no es ganable dentro del límite`); errors++; }
+      exs.push(ex); continue;
+    }
     const c = new Chess(ex.fen || undefined);
     if (ex.moves) for (const m of ex.moves) play(c, m);
     const fen = c.fen();
@@ -61,8 +84,11 @@ for (const L of lessons) {
     }
     exs.push(o);
   }
+  if (L.bank) exs.push({ type: 'bank', themes: L.bank, count: 5, prompt: 'Ahora, problemas de partidas reales sobre este tema.' });
+  if (!exs.length) { console.log('!! ' + L.id + ' no tiene ejercicios'); errors++; }
   out.push({ ...L, exercises: exs });
 }
+out.sort((a, b) => a.level - b.level);
 writeFileSync(new URL('../data/lessons.json', import.meta.url), JSON.stringify(out));
 console.log(errors ? `\n${errors} problemas` : '\nTodo verificado');
 process.exit(errors ? 1 : 0);

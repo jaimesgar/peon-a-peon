@@ -1,6 +1,12 @@
 // Misiones: retos que se cumplen jugando. Se comprueban solas con las partidas analizadas
-// que terminan después de activarlas (al completar su lección).
+// que terminan después de activarlas (al completar su lección). Las de estudio usan `check`.
+import { bestStreak, puzzleRating } from './study.js';
 export const missions = [
+  { id: 'racha', lesson: null, title: 'Constancia', desc: 'Cumple el entrenamiento de hoy 3 días seguidos.', target: 3, check: () => bestStreak() },
+  { id: 'racha-7', lesson: null, title: 'Una semana entera', desc: 'Cumple el entrenamiento de hoy 7 días seguidos.', target: 7, check: () => bestStreak() },
+  { id: 'problemas-50', lesson: null, title: 'Táctico', desc: 'Resuelve 50 problemas a la primera.', target: 50, check: s => s.progress.puzzle?.solved || 0 },
+  { id: 'rating-800', lesson: 'horquilla', title: 'Ojo de lince', desc: 'Llega a 800 de rating en problemas.', target: 800, check: () => puzzleRating() },
+  { id: 'rating-1000', lesson: 'defensor', title: 'Calculador', desc: 'Llega a 1000 de rating en problemas.', target: 1000, check: () => puzzleRating() },
   { id: 'primera', lesson: null, title: 'Primer análisis', desc: 'Analiza una de tus partidas.', target: 1, test: () => true },
   { id: 'sin-regalos', lesson: 'colgadas', title: 'Sin regalos', desc: 'Juega 3 partidas (de 10 jugadas o más) sin dejar ninguna pieza colgada.', target: 3, test: s => s.plies >= 20 && s.hanging === 0 },
   { id: 'cobrador', lesson: 'colgadas', title: 'Cobrador', desc: 'Juega 3 partidas sin dejar pasar material gratis del rival.', target: 3, test: s => s.plies >= 20 && s.missedFree === 0 },
@@ -26,6 +32,10 @@ export function missionStatus(store) {
     const lessonDone = !m.lesson || prog.lessons[m.lesson]?.done;
     const rec = prog.missions[m.id];
     if (!lessonDone) return { m, state: 'locked', n: 0, games: [] };
+    if (m.check) {
+      const n = m.check(store);
+      return { m, state: rec?.done || n >= m.target ? 'done' : 'active', n: Math.min(n, m.target), games: [] };
+    }
     const start = m.lesson ? (rec?.start ?? prog.lessons[m.lesson].done) : 0;
     let n = 0; const games = [];
     for (const { g, r } of analysed) {

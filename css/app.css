@@ -14,6 +14,7 @@
   --nav-h:64px;
 }
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
 h1,h2,h3{font-family:Outfit,Inter,system-ui,sans-serif;line-height:1.1;margin:0 0 .4em}
@@ -173,3 +174,13 @@ label{font-weight:600;display:block;margin-bottom:6px}
 .empty img{width:72px;opacity:.85}
 details summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
 footer.credits{font-size:13px;color:var(--mute);margin-top:30px}
+
+/* Estudio */
+.task{display:flex;align-items:center;gap:12px;min-height:48px;padding:8px 12px;border-radius:12px;background:var(--bg);text-decoration:none}
+.task .tick{width:26px;height:26px;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center;font-weight:700;color:#fff;flex:none}
+.task.done .tick{background:var(--c-best);border-color:var(--c-best)}
+.task.done .grow{color:var(--mute);text-decoration:line-through}
+.grid2{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
+.chips{display:flex;gap:8px;padding-bottom:6px;margin-bottom:12px}
+.chip{flex:none;padding:8px 14px;border-radius:999px;background:var(--panel);text-decoration:none;font-size:14px;min-height:40px;display:inline-flex;align-items:center}
+.chip.on{background:var(--ink);color:var(--bg)}
